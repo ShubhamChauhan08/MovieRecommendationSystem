@@ -3,23 +3,23 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+.Python
 *.egg-info/
 
-# Models (too large for GitHub)
+# Models / cache (too large for GitHub)
 models/
-*.pkl
 
-# Virtual environment
+# Data files (too large for GitHub)
+data/*.csv
+
+# Environment
+.env
 venv/
-.env/
-env/
+.venv/
 
-# OS files
+# OS
 .DS_Store
 Thumbs.db
 
 # Streamlit
 .streamlit/secrets.toml
-
-# Data (large CSV files)
-data/

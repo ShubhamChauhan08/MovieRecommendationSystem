@@ -1,5 +1,5 @@
 """
-app.py — CineMatch Mood-Based Movie Recommender
+app.py — Moodflicks Mood-Based Movie Recommender
 Launch: python -m streamlit run src/app.py
 """
 import os, sys
@@ -9,13 +9,13 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from train import train
+from train import train,load_movies_only
 from mood_recommender import (
     MOOD_MAP, GENRE_OPTIONS, ERA_MAP,
     recommend_by_mood, recommend_by_vibe, recommend_by_taste,
 )
 
-st.set_page_config(page_title="CineMatch · What are you in the mood for?",
+st.set_page_config(page_title="MoodFlicks · What are you in the mood for?",
                    page_icon="🎬", layout="wide", initial_sidebar_state="collapsed")
 
 # ── CSS ───────────────────────────────────────────────────────────────────────
@@ -190,9 +190,10 @@ html,body,[data-testid="stAppViewContainer"],[data-testid="stMain"]{
 # ── Load model ─────────────────────────────────────────────────────────────────
 @st.cache_resource(show_spinner="Loading movie database…")
 def load_model():
-    return train(force=False)
+    movies_df, _, _ = train(force=False)
+    return movies_df
 
-movies_df, _, _ = load_model()
+movies_df = load_model()
 n_movies = len(movies_df)
 
 # ── Session state ──────────────────────────────────────────────────────────────

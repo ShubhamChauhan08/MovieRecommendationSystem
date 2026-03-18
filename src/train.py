@@ -1,24 +1,26 @@
 """
-train.py — Orchestrates the full training pipeline.
+train.py 
+Steps
+-----
+1. Load & preprocess the TMDB dataset (or built-in demo if CSVs absent).
+2. Save movies_df to disk as a pickle for fast app startup.
 
-Run this once to build and cache the model artefacts:
-    python train.py
-
-Subsequent calls to the Streamlit app or the CLI will load from cache.
+Usage
+-----
+    python train.py            # build cache if not present
+    python train.py --force    # force full rebuild
 """
 
 import logging
 import os
 import sys
 import time
+import pickle
 
-# Allow imports from src/ when run directly
 sys.path.insert(0, os.path.dirname(__file__))
 
 from config import MODELS_DIR
 from data_loader import load_and_preprocess
-from feature_engineering import build_feature_matrix
-from model_io import save_artifacts
 
 logging.basicConfig(
     level=logging.INFO,
@@ -27,56 +29,49 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+CACHE_FILE = os.path.join(MODELS_DIR, "movies_df.pkl")
 
-def train(force: bool = False) -> tuple:
+
+# ── Public API ─────────────────────────────────────────────────────────────────
+
+def train(force: bool = False):
     """
-    Full pipeline: load → preprocess → featurise → save.
-
-    Parameters
-    ----------
-    force : Re-train even if artefacts already exist.
-
-    Returns
-    -------
-    (movies_df, tfidf_matrix, vectorizer)
+    Load, preprocess and cache movies_df.
+    Returns movies_df (DataFrame).
     """
-    from model_io import artifacts_exist, load_artifacts
-
-    if not force and artifacts_exist():
-        logger.info("Artefacts already exist — loading from cache (use force=True to retrain).")
-        return load_artifacts()
+    if not force and os.path.exists(CACHE_FILE):
+        logger.info("Cache found — loading movies from disk.")
+        with open(CACHE_FILE, "rb") as f:
+            movies_df = pickle.load(f)
+        logger.info("%d movies loaded from cache.", len(movies_df))
+        return movies_df, None, None   # None, None keeps app.py signature compatible
 
     t0 = time.time()
-
-    # Step 1 — Load & preprocess
-    logger.info("=" * 55)
-    logger.info("STEP 1 / 3 — Data loading and preprocessing")
-    logger.info("=" * 55)
-    movies_df = load_and_preprocess()
-
-    # Step 2 — Feature engineering
-    logger.info("=" * 55)
-    logger.info("STEP 2 / 3 — Feature engineering (TF-IDF)")
-    logger.info("=" * 55)
-    tfidf_matrix, vectorizer = build_feature_matrix(movies_df)
-
-    # Step 3 — Serialise
-    logger.info("=" * 55)
-    logger.info("STEP 3 / 3 — Saving artefacts")
-    logger.info("=" * 55)
     os.makedirs(MODELS_DIR, exist_ok=True)
-    save_artifacts(movies_df, tfidf_matrix, vectorizer)
 
-    elapsed = time.time() - t0
-    logger.info("Pipeline complete in %.1f s ✓", elapsed)
-    return movies_df, tfidf_matrix, vectorizer
+    logger.info("Loading and preprocessing data ...")
+    movies_df = load_and_preprocess()
+    logger.info("%d movies loaded.", len(movies_df))
 
+    logger.info("Saving cache to %s ...", CACHE_FILE)
+    with open(CACHE_FILE, "wb") as f:
+        pickle.dump(movies_df, f, protocol=pickle.HIGHEST_PROTOCOL)
+
+    logger.info("Done in %.1f s", time.time() - t0)
+    return movies_df, None, None
+
+
+def load_movies_only():
+    """Returns only movies_df. Used by app.py."""
+    movies_df, _, _ = train(force=False)
+    return movies_df
+
+
+# ── CLI ────────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     import argparse
-
-    parser = argparse.ArgumentParser(description="Train the movie recommendation model.")
-    parser.add_argument("--force", action="store_true", help="Re-train even if cache exists.")
+    parser = argparse.ArgumentParser(description="Build the Moodflicks movie cache.")
+    parser.add_argument("--force", action="store_true", help="Rebuild even if cache exists.")
     args = parser.parse_args()
-
     train(force=args.force)
