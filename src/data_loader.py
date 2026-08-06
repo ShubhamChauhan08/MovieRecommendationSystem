@@ -14,7 +14,6 @@ import ast
 import logging
 import os
 
-import numpy as np
 import pandas as pd
 
 from config import (
@@ -28,9 +27,7 @@ from config import (
 logger = logging.getLogger(__name__)
 
 
-# ──────────────────────────────────────────────────────────────────────────────
 # Public API
-# ──────────────────────────────────────────────────────────────────────────────
 
 def load_and_preprocess() -> pd.DataFrame:
     """
@@ -58,9 +55,7 @@ def load_and_preprocess() -> pd.DataFrame:
     return df
 
 
-# ──────────────────────────────────────────────────────────────────────────────
 # Private helpers
-# ──────────────────────────────────────────────────────────────────────────────
 
 def _real_data_available() -> bool:
     return os.path.exists(MOVIES_CSV) and os.path.exists(CREDITS_CSV)
@@ -116,12 +111,14 @@ def _sanitize_name(name: str) -> str:
 
 
 def _clean(df: pd.DataFrame) -> pd.DataFrame:
-    # ── Column normalisation ───────────────────────────────────────────────────
+    # column normalisation
     col_map = {
-        "original_title": "title",
         "vote_average_x": "vote_average",
     }
+    if "title" not in df.columns and "original_title" in df.columns:
+        col_map["original_title"] = "title"
     df.rename(columns={k: v for k, v in col_map.items() if k in df.columns}, inplace=True)
+    df = df.loc[:, ~df.columns.duplicated()].copy()
 
     # 'crew' is only required when director hasn't been pre-extracted
     if "director" not in df.columns:
@@ -130,7 +127,7 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
         if missing:
             raise ValueError(f"Missing required columns: {missing}")
 
-    # ── Parse JSON string columns (only if they contain raw strings) ──────────
+    # parse JSON string columns (only if they contain raw strings)
     def _maybe_parse(val, extractor, limit):
         if isinstance(val, list):
             return val[:limit] if limit else val
@@ -145,7 +142,7 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
     elif "director" not in df.columns:
         df["director"] = ""
 
-    # ── Sanitise text ─────────────────────────────────────────────────────────
+    # sanitise text
     df["overview"] = df["overview"].fillna("").str.strip()
 
     # Collapse spaces in multi-word names so TF-IDF treats them as one token
@@ -155,7 +152,7 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
         )
     df["director"] = df["director"].apply(lambda d: _sanitize_name(d) if isinstance(d, str) else "")
 
-    # ── Drop unusable rows ────────────────────────────────────────────────────
+    # drop unusable rows
     df.drop_duplicates(subset="title", inplace=True)
     df.reset_index(drop=True, inplace=True)
 
@@ -167,9 +164,7 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
     return df[keep]
 
 
-# ──────────────────────────────────────────────────────────────────────────────
 # Synthetic demo data (used when CSVs are absent)
-# ──────────────────────────────────────────────────────────────────────────────
 
 _DEMO_MOVIES = [
     {

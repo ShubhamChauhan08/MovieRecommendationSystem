@@ -15,7 +15,13 @@
 ```bash
    python src/train.py
 ```
-5. Run the app
+5. Optional: enable movie poster previews
+```bash
+   set OMDB_API_KEY=your_free_omdb_key
+```
+Get a free key from https://www.omdbapi.com/apikey.aspx. Without this key, the app still shows polished fallback movie tiles.
+
+6. Run the app
 ```bash
    python -m streamlit run src/app.py
 ```

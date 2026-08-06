@@ -2,14 +2,18 @@
 app.py — Moodflicks Mood-Based Movie Recommender
 Launch: python -m streamlit run src/app.py
 """
+import html
+import json
 import os, sys
+import urllib.parse
+import urllib.request
 import streamlit as st
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from train import train,load_movies_only
+from train import train
 from mood_recommender import (
     MOOD_MAP, GENRE_OPTIONS, ERA_MAP,
     recommend_by_mood, recommend_by_vibe, recommend_by_taste,
@@ -135,7 +139,8 @@ html,body,[data-testid="stAppViewContainer"],[data-testid="stMain"]{
 /* ── MOVIE CARD ── */
 .movie-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
 .m-card{
-  padding:20px 22px;border-radius:10px;
+  display:grid;grid-template-columns:108px minmax(0,1fr);gap:18px;
+  min-height:196px;padding:14px;border-radius:10px;
   background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);
   transition:all .2s ease;animation:fadeUp .4s ease both;position:relative;overflow:hidden}
 .m-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;
@@ -150,6 +155,17 @@ html,body,[data-testid="stAppViewContainer"],[data-testid="stMain"]{
 .m-card:nth-child(7){animation-delay:.28s}.m-card:nth-child(8){animation-delay:.32s}
 .m-card:nth-child(9){animation-delay:.36s}.m-card:nth-child(10){animation-delay:.40s}
 
+.m-poster{
+  width:108px;aspect-ratio:2/3;border-radius:8px;overflow:hidden;position:relative;
+  background:linear-gradient(145deg,rgba(99,102,241,.22),rgba(236,72,153,.14) 55%,rgba(255,255,255,.05));
+  border:1px solid rgba(255,255,255,.08);box-shadow:0 16px 42px rgba(0,0,0,.22)}
+.m-poster img{width:100%;height:100%;object-fit:cover;display:block}
+.m-poster-fallback{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:12px;text-align:center}
+.m-poster-mark{font-family:'Syne',sans-serif;font-size:38px;font-weight:800;color:#f0ede8;line-height:1}
+.m-poster-line{width:34px;height:3px;margin:12px 0 8px;border-radius:999px;background:#818cf8}
+.m-poster-label{font-family:'DM Mono',monospace;font-size:8px;letter-spacing:.18em;color:#a5b4fc;text-transform:uppercase}
+.m-body{min-width:0}
 .m-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px}
 .m-title{font-family:'Syne',sans-serif;font-size:17px;font-weight:700;
   color:#f0ede8;line-height:1.2;flex:1;padding-right:12px}
@@ -174,6 +190,17 @@ html,body,[data-testid="stAppViewContainer"],[data-testid="stMain"]{
 .match-bar-bg{height:3px;background:rgba(255,255,255,.06);border-radius:2px}
 .match-bar-fill{height:3px;border-radius:2px;background:linear-gradient(90deg,#6366f1,#8b5cf6)}
 
+@media (max-width:900px){
+  .movie-grid{grid-template-columns:1fr}
+}
+@media (max-width:560px){
+  .m-card{grid-template-columns:82px minmax(0,1fr);gap:12px;padding:12px;min-height:154px}
+  .m-poster{width:82px}
+  .m-title{font-size:15px}
+  .m-rating{font-size:17px}
+  .m-overview{-webkit-line-clamp:2}
+}
+
 /* ── EMPTY ── */
 .empty-hero{padding:64px 56px;text-align:center;position:relative;z-index:1}
 .empty-icon{font-size:64px;margin-bottom:16px}
@@ -190,11 +217,32 @@ html,body,[data-testid="stAppViewContainer"],[data-testid="stMain"]{
 # ── Load model ─────────────────────────────────────────────────────────────────
 @st.cache_resource(show_spinner="Loading movie database…")
 def load_model():
-    movies_df, _, _ = train(force=False)
-    return movies_df
+    return train(force=False)
 
 movies_df = load_model()
 n_movies = len(movies_df)
+
+
+@st.cache_data(show_spinner=False, ttl=60 * 60 * 24)
+def fetch_movie_poster(title: str, year: str = "") -> str:
+    """Return an OMDb poster URL when OMDB_API_KEY is configured."""
+    api_key = os.getenv("OMDB_API_KEY", "").strip()
+    if not api_key or not title:
+        return ""
+
+    params = {"apikey": api_key, "t": title}
+    if year and year != "N/A":
+        params["y"] = year
+
+    url = "https://www.omdbapi.com/?" + urllib.parse.urlencode(params)
+    try:
+        with urllib.request.urlopen(url, timeout=3) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return ""
+
+    poster = data.get("Poster", "")
+    return poster if poster and poster != "N/A" else ""
 
 # ── Session state ──────────────────────────────────────────────────────────────
 if "mode"         not in st.session_state: st.session_state.mode         = "mood"
@@ -248,14 +296,14 @@ if st.session_state.mode == "mood":
             name  = label[1] if len(label) > 1 else mood
             is_sel = st.session_state.sel_mood == mood
             border = f"2px solid {cfg['color']}" if is_sel else "2px solid rgba(255,255,255,.06)"
-            bg     = f"rgba(99,102,241,.08)" if is_sel else "rgba(255,255,255,.02)"
+            bg     = "rgba(99,102,241,.08)" if is_sel else "rgba(255,255,255,.02)"
             st.markdown(f"""
             <div class="mood-card" style="border:{border};background:{bg}">
               <span class="mood-emoji">{emoji}</span>
               <div class="mood-label">{name}</div>
               <div class="mood-desc">{cfg['desc']}</div>
             </div>""", unsafe_allow_html=True)
-            if st.button(f"Select", key=f"mood_{i}", use_container_width=True):
+            if st.button("Select", key=f"mood_{i}", use_container_width=True):
                 st.session_state.sel_mood = mood
                 st.rerun()
 
@@ -371,7 +419,22 @@ def render_results(results, label: str):
         </div>""", unsafe_allow_html=True)
         return
 
+    def clean_text(value, default=""):
+        if hasattr(value, "iloc"):
+            value = value.iloc[0] if len(value) else default
+        if value is None:
+            value = default
+        return html.escape(str(value))
+
+    def plain_text(value, default=""):
+        if hasattr(value, "iloc"):
+            value = value.iloc[0] if len(value) else default
+        if value is None:
+            value = default
+        return str(value)
+
     count = len(results)
+    label = clean_text(label)
     st.markdown(f"""
     <div class="results-section">
       <div class="results-header">
@@ -384,14 +447,28 @@ def render_results(results, label: str):
     # Build all cards in one HTML block
     cards = ""
     for i, row in results.iterrows():
-        title    = str(row.get("title",""))
-        genres   = str(row.get("genres","") or "")
-        overview = str(row.get("overview",""))
+        raw_title = plain_text(row.get("title", "Untitled film"), "Untitled film")
+        raw_year  = plain_text(row.get("year", ""))
+        title    = clean_text(raw_title, "Untitled film")
+        genres   = clean_text(row.get("genres", "") or "")
+        overview = clean_text(row.get("overview", ""))
         rating   = row.get("vote_average", 0)
         match    = float(row.get("match_score", 0))
-        year     = str(row.get("year",""))
-        director = str(row.get("director","") or "")
-        runtime  = str(row.get("runtime","") or "")
+        year     = clean_text(raw_year)
+        director = clean_text(row.get("director", "") or "")
+        runtime  = clean_text(row.get("runtime", "") or "")
+        poster_url = clean_text(fetch_movie_poster(raw_title, raw_year))
+        poster_alt = f"{title} poster"
+        poster = (
+            f'<img src="{poster_url}" alt="{poster_alt}" loading="lazy">'
+            if poster_url
+            else f'''
+              <div class="m-poster-fallback">
+                <div class="m-poster-mark">{html.escape(raw_title[:1].upper() or "M")}</div>
+                <div class="m-poster-line"></div>
+                <div class="m-poster-label">Film Pick</div>
+              </div>'''
+        )
 
         genre_tags = "".join(
             f'<span class="m-tag">{g.strip()}</span>'
@@ -404,19 +481,22 @@ def render_results(results, label: str):
 
         cards += f"""
 <div class="m-card">
-  <div class="m-top">
-    <div class="m-title">{title}</div>
-    <div class="m-scores">
-      <div class="m-rating">{rating}<span>/10</span></div>
-      <div class="m-match">{match:.0f}% match</div>
+  <div class="m-poster">{poster}</div>
+  <div class="m-body">
+    <div class="m-top">
+      <div class="m-title">{title}</div>
+      <div class="m-scores">
+        <div class="m-rating">{rating}<span>/10</span></div>
+        <div class="m-match">{match:.0f}% match</div>
+      </div>
     </div>
+    <div class="m-tags">{genre_tags}{yr_tag}{rt_tag}</div>
+    <div class="m-overview">{overview[:260]}</div>
+    <div class="match-bar-wrap">
+      <div class="match-bar-bg"><div class="match-bar-fill" style="width:{bar_w:.1f}%"></div></div>
+    </div>
+    <div class="m-meta">{dir_txt}</div>
   </div>
-  <div class="m-tags">{genre_tags}{yr_tag}{rt_tag}</div>
-  <div class="m-overview">{overview[:260]}</div>
-  <div class="match-bar-wrap">
-    <div class="match-bar-bg"><div class="match-bar-fill" style="width:{bar_w:.1f}%"></div></div>
-  </div>
-  <div class="m-meta">{dir_txt}</div>
 </div>"""
 
     st.markdown(f'<div class="results-section"><div class="movie-grid">{cards}</div></div>',

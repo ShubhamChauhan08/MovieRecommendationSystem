@@ -9,7 +9,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-# ── Mood → genre/keyword mapping ──────────────────────────────────────────────
+# mood → genre/keyword mapping
 MOOD_MAP = {
     "😄 Happy & Fun": {
         "genres":   ["comedy", "animation", "family", "musical"],
@@ -88,7 +88,7 @@ ERA_MAP = {
 }
 
 
-# ── Public API ─────────────────────────────────────────────────────────────────
+# public API
 
 def recommend_by_mood(df, mood, top_n=10, era="Any era", exclude_titles=None):
     cfg = MOOD_MAP.get(mood)
@@ -152,7 +152,7 @@ def recommend_by_taste(df, liked_genres, disliked_genres, pace, length, min_rati
     return result.head(top_n).reset_index(drop=True)
 
 
-# ── Core scoring engine ────────────────────────────────────────────────────────
+# core scoring engine
 
 def _safe_list(val):
     if isinstance(val, list):
@@ -176,14 +176,14 @@ def _score_and_rank(
     disliked_genres = [g.lower() for g in (disliked_genres or [])]
     exclude_titles  = [str(t).lower() for t in (exclude_titles or [])]
 
-    # ── CRITICAL: reset index immediately so it's always 0,1,2,... ───────────
+    # cRITICAL: reset index immediately so it's always 0,1,2,...
     work = df.copy().reset_index(drop=True)
 
-    # ── Rating filter ──────────────────────────────────────────────────────────
+    # rating filter
     work["_rating"] = work["vote_average"].apply(lambda v: _safe_float(v))
     work = work[work["_rating"] >= min_rating].reset_index(drop=True)
 
-    # ── Era filter ─────────────────────────────────────────────────────────────
+    # era filter
     yr_min, yr_max = ERA_MAP.get(era, (1900, 2030))
     if "release_date" in work.columns:
         work["_year"] = pd.to_datetime(
@@ -193,7 +193,7 @@ def _score_and_rank(
             (work["_year"] >= yr_min) & (work["_year"] <= yr_max)
         ].reset_index(drop=True)
 
-    # ── Exclude titles ─────────────────────────────────────────────────────────
+    # exclude titles
     if exclude_titles:
         mask = ~work["title"].astype(str).str.lower().isin(exclude_titles)
         work = work[mask].reset_index(drop=True)
@@ -201,14 +201,14 @@ def _score_and_rank(
     if work.empty:
         return pd.DataFrame()
 
-    # ── Genre score ────────────────────────────────────────────────────────────
+    # genre score
     def genre_score(genres_val):
         g = [x.lower() for x in _safe_list(genres_val)]
         hits    = sum(1 for genre in genres    if any(genre in gi for gi in g))
         penalty = sum(1 for dg   in disliked_genres if any(dg in gi for gi in g))
         return (hits / max(len(genres), 1)) - (penalty * 0.3)
 
-    # ── Keyword score ──────────────────────────────────────────────────────────
+    # keyword score
     def kw_score(row_tuple):
         kws_val, ov_val = row_tuple
         kws      = [x.lower() for x in _safe_list(kws_val)]
@@ -250,7 +250,7 @@ def _score_and_rank(
     sort_col = "_rating" if sort_by == "rating" else "_score"
     work = work.sort_values(sort_col, ascending=False).head(top_n).reset_index(drop=True)
 
-    # ── Build output as plain Python lists — avoids ALL index type issues ─────
+    # build output as plain Python lists — avoids ALL index type issues
     def clean_list(val):
         lst = _safe_list(val)
         return ", ".join(str(x) for x in lst[:4]) if lst else ""

@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 CACHE_FILE = os.path.join(MODELS_DIR, "movies_df.pkl")
 
 
-# ── Public API ─────────────────────────────────────────────────────────────────
+# public API
 
 def train(force: bool = False):
     """
@@ -43,8 +43,11 @@ def train(force: bool = False):
         logger.info("Cache found — loading movies from disk.")
         with open(CACHE_FILE, "rb") as f:
             movies_df = pickle.load(f)
+        if movies_df.columns.duplicated().any():
+            logger.warning("Cache has duplicate columns; rebuilding it.")
+            return train(force=True)
         logger.info("%d movies loaded from cache.", len(movies_df))
-        return movies_df, None, None   # None, None keeps app.py signature compatible
+        return movies_df
 
     t0 = time.time()
     os.makedirs(MODELS_DIR, exist_ok=True)
@@ -58,16 +61,10 @@ def train(force: bool = False):
         pickle.dump(movies_df, f, protocol=pickle.HIGHEST_PROTOCOL)
 
     logger.info("Done in %.1f s", time.time() - t0)
-    return movies_df, None, None
-
-
-def load_movies_only():
-    """Returns only movies_df. Used by app.py."""
-    movies_df, _, _ = train(force=False)
     return movies_df
 
 
-# ── CLI ────────────────────────────────────────────────────────────────────────
+# CLI
 
 if __name__ == "__main__":
     import argparse
